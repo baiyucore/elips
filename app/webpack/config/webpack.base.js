@@ -19,7 +19,7 @@ glob.sync(elpisEntryList).forEach(file => {
 const businessPageEntries = {};
 const businessHtmlWebpackPluginList = [];
 // 获取 elpi/app/pages 目录下所有入口文件（entry.xx.js）
-const businessEntryList = path.resolve(process.cwd(), './app/pages/**/entry.*.js');
+const businessEntryList = path.resolve(process.cwd(), './app/pages/**/entry.*.js'); 
 glob.sync(businessEntryList).forEach(file => {
 	handleFile(file, businessPageEntries, businessHtmlWebpackPluginList);
 });

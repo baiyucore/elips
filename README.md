@@ -268,12 +268,54 @@ const app = serverStart({});
 
 
 ### 前端构建
+
+`frontendBuild(env)` 签名不变。`local` 走 Vite 开发服务，`production` 走 Vite 生产构建。业务项目的 `build.js` 仍是：
+
 ```javascript
 const { frontendBuild } = require('@fsiaonma/elpis');
 
-// 编译构建前端工程
 frontendBuild(process.env._ENV);
 ```
+
+#### Vite 双终端（elpis-demo）
+
+先在 elpis 仓库 `npm link`，再在业务项目 `npm link @fsiaonma/elpis`。开发时开两个终端，都在业务项目根目录：
+
+```bash
+# 终端 1：Vite，9002 出脚本和 HMR
+npm run build:dev
+
+# 终端 2：Koa，8080 读页面
+npm run dev
+```
+
+生产：
+
+```bash
+npm run build:prod
+npm run prod
+```
+
+开发模板里的 script 是 `http://127.0.0.1:9002/...`。生产模板里的 css/js 是 `/dist/prod/...`，由 Koa 静态目录 `app/public` 提供。
+
+#### 与 webpack 1.0 的差异
+
+| | webpack 1.0 | Vite |
+|---|---|---|
+| 多入口 | 扫描 `entry.*.js` 放进 `entry` | 同样扫描，放进 `rollupOptions.input` |
+| `.tpl` | html-webpack-plugin 写入 `app/public/dist/*.tpl` | `elpis-tpl-plugin` 写同一位置，仍给服务端渲染 |
+| 开发进程 | Express 挂 webpack-dev-middleware，单进程占 9002 | Vite 占 9002，Koa 占 8080，两个进程 |
+| `frontendBuild` | `frontendBuild(env)`，`local` / `production` | 签名相同，内部分岔改为 `app/vite/dev.js` / `app/vite/prod.js` |
+
+#### Part1 完成 checklist
+
+- [x] `frontendBuild(env)` 签名未改，demo `build.js` 未改
+- [x] `.tpl` 仍给服务端渲染，不是官方单页 `index.html`
+- [x] 开发：9002 出脚本，8080 读页面
+- [x] 业务页 `import` 路径未改
+- [x] dev 模板使用 `http://127.0.0.1:9002` 绝对地址
+- [x] prod 模板使用 `/dist/prod/` ，Koa static 可访问
+- [x] `app/webpack/` 已删除，webpack 专用依赖已移除
 
 
 ### 自定义页面扩展
