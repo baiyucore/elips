@@ -5,5 +5,5 @@ module.exports = async () => {
 
 	const server = await createServer(mergeConfig(baseConfig, devConfig));
 	await server.listen();
-	console.log('http://127.0.0.1:9002');
+	console.log(devConfig.server.origin);
 };

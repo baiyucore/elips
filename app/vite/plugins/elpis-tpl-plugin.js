@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const DEV = 'http://127.0.0.1:9002';
+const DEV = require('../config/vite.dev.js').server.origin;
 
 // cwd 内走 /app/pages/...；cwd 外（npm link 的 elpis）走 /@fs + 绝对路径
 function toEntryModulePath(file) {
