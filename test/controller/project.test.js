@@ -1,20 +1,34 @@
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const supertest = require('supertest');
 const md5 = require('md5');
-const eplisCore = require('../../elpis-core');
 
 const signKey = 'klx05hb3n1c9ujp8uhxbs2ikkiowp212';
 const st = Date.now();
+const demoDir = path.resolve(__dirname, '../../../elpis-demo');
+const describeFn = fs.existsSync(demoDir) ? describe : describe.skip;
 
-describe('测试 project 相关接口', function() {
+describeFn('测试 project 相关接口', function() {
 	this.timeout(60000);
 
 	let modelList;
 	const projectList = [];
 	let request;
+	let app;
+	const originalCwd = process.cwd();
+	const modulesDir = path.join(demoDir, 'dist/modules');
+	const modulesBak = path.join(demoDir, 'dist/modules.__test_bak__');
+	let modulesHidden = false;
 
 	it('启动服务', async () => {
-		const app = await eplisCore.start();
+		if (fs.existsSync(modulesDir)) {
+			fs.renameSync(modulesDir, modulesBak);
+			modulesHidden = true;
+		}
+		process.chdir(demoDir);
+		const { bootstrap } = require('../../dist/main');
+		app = await bootstrap({});
 		modelList = require('../../model/index.js')(app);
 		modelList.forEach(modelItem => {
 			const { project } = modelItem;
@@ -22,7 +36,17 @@ describe('测试 project 相关接口', function() {
 				projectList.push(project[pKey]);
 			}
 		});
-		request = supertest(app.listen());
+		request = supertest(app.getHttpServer());
+	});
+
+	after(async function() {
+		if (app) {
+			await app.close();
+		}
+		process.chdir(originalCwd);
+		if (modulesHidden && fs.existsSync(modulesBak)) {
+			fs.renameSync(modulesBak, modulesDir);
+		}
 	});
 
 	it ('GET /api/project without proj_key', async () => {
@@ -41,7 +65,7 @@ describe('测试 project 相关接口', function() {
 		let tmpRequest = request.get('/api/project');
 		tmpRequest = tmpRequest.set('s_t', st);
 		tmpRequest = tmpRequest.set('s_sign', md5(`${signKey}_${st}`));
-		temRequest = tmpRequest.query({
+		tmpRequest = tmpRequest.query({
 			proj_key: 'xxxxxxxxxx'
 		});
 		const res = await tmpRequest;
@@ -62,7 +86,7 @@ describe('测试 project 相关接口', function() {
 			let tmpRequest = request.get('/api/project');
 			tmpRequest = tmpRequest.set('s_t', st);
 			tmpRequest = tmpRequest.set('s_sign', md5(`${signKey}_${st}`));
-			temRequest = tmpRequest.query({
+			tmpRequest = tmpRequest.query({
 				proj_key: projKey
 			});
 			const res = await tmpRequest;
@@ -162,7 +186,7 @@ describe('测试 project 相关接口', function() {
 		let tmpRequest = request.get('/api/project/list');
 		tmpRequest = tmpRequest.set('s_t', st);
 		tmpRequest = tmpRequest.set('s_sign', md5(`${signKey}_${st}`));
-		temRequest = tmpRequest.query({
+		tmpRequest = tmpRequest.query({
 			proj_key: projKey
 		});
 		const res = await tmpRequest;

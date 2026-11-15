@@ -3,12 +3,19 @@
   "version": "1.0.6",
   "description": "",
   "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./types/express": "./app/types/express.d.ts",
+    "./dist/*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    }
+  },
   "files": [
     "dist",
     "index.js",
     "app",
     "config",
-    "elpis-core",
     "model"
   ],
   "scripts": {
@@ -48,7 +55,7 @@
     "koa-static": "^5.0.0",
     "koa-useragent": "2.0.0",
     "koa2-cors": "^2.0.6",
-    "less": "^3.8.1",
+    "less": "^4.1.0",
     "lodash": "^4.17.21",
     "log4js": "^6.9.1",
     "md5": "^2.2.1",
@@ -70,7 +77,10 @@
   "devDependencies": {
     "@nestjs/cli": "^12",
     "@nestjs/schematics": "^12",
+    "@types/express": "^5.0.6",
+    "@types/md5": "^2.3.6",
     "@types/node": "^24.0.0",
+    "@types/nunjucks": "^3.2.6",
     "assert": "^2.0.0",
     "babel-eslint": "^10.0.2",
     "eslint": "^7.32.0",

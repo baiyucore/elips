@@ -1,8 +1,41 @@
 # elpis
 
-## 一个企业级全栈应用框架。
+一个企业级全栈应用框架。HTTP 内核已从 Koa 迁到 NestJS，前端构建用 Vite。业务仓通过 Nest Module 扩展框架。
 
-包名：`@fsiaonma/elpis`，入口为仓库根目录的 `index.js`。
+## Part2 成果
+
+- Koa 内核和 loader 已删除，框架和 demo 都用 Nest Module
+- `serverStart()` / `frontendBuild()` 签名不变，8080 监听不变
+- API 路径、返回格式（442 / 445 / 446）和 cookie 与 1.0 一致
+- 内核在 `app/`，与 pages、vite、public、view 同级
+- 业务 Module 由业务仓 `dist/modules/**/*.module.js` 扫描注入，Fallback 最后
+
+## 顶层目录
+
+| 路径 | 说明 |
+|------|------|
+| `app/main.ts` | Nest 启动入口，编译到 `dist/main.js` |
+| `app/app.module.ts` | 根 Module：ConfigModule + ElpisModule.register() |
+| `app/elpis.module.ts` | Extend / Project / View / 扫描到的模块 / Fallback |
+| `app/common/` | Guard、Pipe、Filter、Interceptor、静态兜底 |
+| `app/config/` | 配置 Module |
+| `app/extend/` | Database、Logger |
+| `app/fallback/` | 未匹配 GET 的兜底，必须最后注册 |
+| `app/modules/` | 框架内置 Module，只留 project、view |
+| `app/pages/` | 前端页面 |
+| `app/vite/` | Vite 构建（dev / prod） |
+| `app/public/` | 框架静态资源 |
+| `app/view/` | `.tpl` 模板 |
+| `app/types/` | 类型契约，`Request.projKey` |
+| `app/ai/` | Part3 将放这里（Agent / LLM），本 Part 不实现 |
+| `config/` | 框架默认配置 |
+| `model/` | model 加载器，只留 `index.js` |
+| `dist/` | Nest 编译产物 |
+| `index.js` | 对外入口：`serverStart` / `frontendBuild` |
+| `test/` | `npm test` 回归。同级有 elpis-demo 时 chdir 去读 demo 的 model |
+| `sdd/` | 设计与任务文档 |
+
+包名：`@fsiaonma/elpis`。入口是根目录 `index.js`。类型子路径 `./types/express` 指向 `app/types/express.d.ts`。
 
 ---
 
@@ -87,7 +120,8 @@ npm unlink
 
 - `node_modules` — 依赖目录，用 `npm install` 生成
 - `config.local.js` — 本地私有配置，可复制 `config/config.default.js` 思路自行添加
-- `app/public/dist` — 前端构建产物
+- `dist`、`*.tsbuildinfo` — `npm run build` 生成
+- `app/public/dist`、`outputs` — 前端构建产物
 
 ---
 
@@ -259,12 +293,8 @@ const app = serverStart({});
 
 
 ### 自定义服务端
-- router-schema
-- router
-- controller
-- service
-- extend
-- config
+
+业务写在业务仓 `app/modules/**/*.module.ts`，先 `npm run build:modules` 编译到 `dist/modules`。框架启动时只扫这个目录，不扫框架自己的 `app/modules`。不要把 Auth、User、Product 写回框架的 `ElpisModule` 或 `AppModule`。
 
 
 ### 前端构建
@@ -277,17 +307,19 @@ const { frontendBuild } = require('@fsiaonma/elpis');
 frontendBuild(process.env._ENV);
 ```
 
-#### Vite 双终端（elpis-demo）
+## 双终端启动（开发）
 
-先在 elpis 仓库 `npm link`，再在业务项目 `npm link @fsiaonma/elpis`。开发时开两个终端，都在业务项目根目录：
+在业务仓（elpis-demo）开两个终端：
 
 ```bash
-# 终端 1：Vite，9002 出脚本和 HMR
+# 终端 A：Vite，出脚本和 HMR
 npm run build:dev
 
-# 终端 2：Koa，8080 读页面
+# 终端 B：Nest 读页面、渲染 .tpl
 npm run dev
 ```
+
+终端 B 监听 8080。Vite 端口以框架 `app/vite/config/vite.dev.js` 为准，当前是 9003。
 
 生产：
 
@@ -296,7 +328,7 @@ npm run build:prod
 npm run prod
 ```
 
-开发模板里的 script 是 `http://127.0.0.1:9002/...`。生产模板里的 css/js 是 `/dist/prod/...`，由 Koa 静态目录 `app/public` 提供。
+生产模板里的 css/js 是 `/dist/prod/...`，由 Nest 在 `NestFactory.create` 之后挂上的 `express.static` 提供，目录是 `app/public`。
 
 #### 与 webpack 1.0 的差异
 
@@ -304,17 +336,17 @@ npm run prod
 |---|---|---|
 | 多入口 | 扫描 `entry.*.js` 放进 `entry` | 同样扫描，放进 `rollupOptions.input` |
 | `.tpl` | html-webpack-plugin 写入 `app/public/dist/*.tpl` | `elpis-tpl-plugin` 写同一位置，仍给服务端渲染 |
-| 开发进程 | Express 挂 webpack-dev-middleware，单进程占 9002 | Vite 占 9002，Koa 占 8080，两个进程 |
+| 开发进程 | Express 挂 webpack-dev-middleware，单进程占 9002 | 终端 A `build:dev`，终端 B `npm run dev`（Nest 8080） |
 | `frontendBuild` | `frontendBuild(env)`，`local` / `production` | 签名相同，内部分岔改为 `app/vite/dev.js` / `app/vite/prod.js` |
 
 #### Part1 完成 checklist
 
 - [x] `frontendBuild(env)` 签名未改，demo `build.js` 未改
 - [x] `.tpl` 仍给服务端渲染，不是官方单页 `index.html`
-- [x] 开发：9002 出脚本，8080 读页面
+- [x] 开发：终端 A 出脚本，8080 读页面
 - [x] 业务页 `import` 路径未改
-- [x] dev 模板使用 `http://127.0.0.1:9002` 绝对地址
-- [x] prod 模板使用 `/dist/prod/` ，Koa static 可访问
+- [x] dev 模板使用 Vite origin 绝对地址（当前 `http://127.0.0.1:9003`）
+- [x] prod 模板使用 `/dist/prod/` ，express.static 可访问
 - [x] `app/webpack/` 已删除，webpack 专用依赖已移除
 
 

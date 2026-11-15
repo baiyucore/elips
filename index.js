@@ -5,16 +5,6 @@ const FEBuildDev = require('./app/vite/dev.js');
 const FEBuildProd = require('./app/vite/prod.js');
 module.exports = {
 	/**
-	 * 服务端基础
-	 */
-	Controller: {
-		Base: require('./app/controller/base.js')
-	},
-	Service: {
-		Base: require('./app/service/base.js')
-	},
-
-	/**
 	 * 编译构建前端工程
 	 * @params env 环境变量 local/production
 	 */
@@ -27,7 +17,7 @@ module.exports = {
 	},
 
 	/**
-	 * 启动 elpis 
+	 * 启动 elpis
 	 * @params options 项目配置，透传到 Nest
 	 */
 	serverStart(options = {}) {

@@ -1,4 +1,6 @@
 node_modules/
 public/
 docs/
-src/
+**/*.ts
+**/*.d.ts
+dist/
