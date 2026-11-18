@@ -11,6 +11,7 @@ import fs from 'fs';
 import { sync as globSync } from 'glob';
 import path from 'path';
 import { applyStaticAssets, staticAssetHandlers } from './common/middleware/static.middleware';
+import { AiModule } from './ai/ai.module';
 import { ExtendModule } from './extend/extend.module';
 import { FallbackModule } from './fallback/fallback.module';
 import { ProjectModule } from './modules/project/project.module';
@@ -20,7 +21,7 @@ const runtimeRequire = createRequire(__filename);
 
 /**
  * 只扫业务仓编译产物 dist/modules，不扫框架 app/modules。
- * 顺序固定：Extend / Project / View / 扫到的模块 / Fallback。
+ * 顺序固定：Extend / Project / View / Ai / 扫到的模块 / Fallback。
  */
 function loadBusinessModules(): Type[] {
   const modulesDir = path.resolve(process.cwd(), 'dist/modules');
@@ -50,6 +51,7 @@ function moduleImports(): Array<Type | DynamicModule> {
     ExtendModule,
     ProjectModule,
     ViewModule,
+    AiModule,
     ...loadBusinessModules(),
     FallbackModule,
   ];

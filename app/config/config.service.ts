@@ -16,6 +16,37 @@ function loadOptional(filePath: string, label: string): ConfigMap {
   }
 }
 
+function isPlainObject(value: unknown): value is ConfigMap {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function deepMerge(base: ConfigMap, overlay: ConfigMap): ConfigMap {
+  const merged: ConfigMap = {};
+  const keys = new Set([...Object.keys(base), ...Object.keys(overlay)]);
+  for (const key of keys) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      continue;
+    }
+    const overlayHas = Object.prototype.hasOwnProperty.call(overlay, key);
+    if (!overlayHas) {
+      merged[key] = base[key];
+      continue;
+    }
+    const baseValue = base[key];
+    const overlayValue = overlay[key];
+    if (isPlainObject(baseValue) && isPlainObject(overlayValue)) {
+      merged[key] = deepMerge(baseValue, overlayValue);
+      continue;
+    }
+    merged[key] = overlayValue;
+  }
+  return merged;
+}
+
 function mergeConfig(options: BootstrapOptions): ConfigMap {
   const frameworkDefault = runtimeRequire(
     path.resolve(__dirname, '../../config/config.default.js'),
@@ -42,11 +73,7 @@ function mergeConfig(options: BootstrapOptions): ConfigMap {
       )
     : {};
 
-  const merged: ConfigMap = {
-    ...frameworkDefault,
-    ...businessDefault,
-    ...envOverlay,
-  };
+  const merged = deepMerge(deepMerge(frameworkDefault, businessDefault), envOverlay);
   if (options.name !== undefined) {
     merged.name = options.name;
   }

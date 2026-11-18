@@ -1,0 +1,7 @@
+allowBuilds:
+  core-js: set this to true or false
+  esbuild: set this to true or false
+  fsevents: set this to true or false
+  ghooks: set this to true or false
+  nodemon: set this to true or false
+  vue-demi: set this to true or false
