@@ -1,8 +1,11 @@
-import { Body, Controller, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
 import { IsArray, IsOptional, IsString } from 'class-validator';
 import { BaseController } from '../common/base/base.controller';
+import { AgentScannerService } from './agent/agent-scanner.service';
 import { LlmGateway } from './llm/llm.gateway';
 import { LlmMessage } from './llm/llm.interface';
+import { SkillScannerService } from './skill/skill-scanner.service';
+import { ToolRegistryService } from './tool/tool-registry.service';
 
 class ChatDto {
   @IsOptional()
@@ -34,7 +37,12 @@ interface SseResponse {
 
 @Controller('api/ai')
 export class AiController extends BaseController {
-  constructor(private readonly llmGateway: LlmGateway) {
+  constructor(
+    private readonly llmGateway: LlmGateway,
+    private readonly skillScanner: SkillScannerService,
+    private readonly toolRegistry: ToolRegistryService,
+    private readonly agentScanner: AgentScannerService,
+  ) {
     super();
   }
 
@@ -94,6 +102,30 @@ export class AiController extends BaseController {
       }
       writeData(res, this.fail(message, 50000), 'done');
       res.end();
+    }
+  }
+
+  @Get('tool/list')
+  listTools() {
+    return this.success(this.toolRegistry.list());
+  }
+
+  @Get('agent/list')
+  listAgents() {
+    return this.success(this.agentScanner.list());
+  }
+
+  @Post('skill/:name/invoke')
+  async invoke(@Param('name') name: string, @Body() body: unknown) {
+    const skill = this.skillScanner.get(name);
+    if (!skill) {
+      return this.fail('skill 不存在', 40401);
+    }
+    try {
+      return this.success(await skill.execute(body, {}));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'skill 执行失败';
+      return this.fail(message, 50000);
     }
   }
 }
