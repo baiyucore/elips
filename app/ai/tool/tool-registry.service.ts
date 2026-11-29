@@ -17,7 +17,13 @@ export class ToolRegistryService implements OnModuleInit {
   }
 
   register(tool: ToolDefinition): void {
-    this.tools.set(tool.name, tool);
+    this.tools.set(tool.name, {
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      execute: tool.execute,
+      source: tool.source,
+    });
   }
 
   get(name: string): ToolDefinition | undefined {
@@ -25,7 +31,13 @@ export class ToolRegistryService implements OnModuleInit {
   }
 
   list(): ToolDefinition[] {
-    return [...this.tools.values()];
+    return [...this.tools.values()].map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      execute: tool.execute,
+      source: tool.source,
+    }));
   }
 
   listNames(): string[] {

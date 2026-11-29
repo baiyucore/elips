@@ -1,4 +1,4 @@
-import { LlmChatOptions, LlmMessage, LlmProvider } from '../llm.interface';
+import { LlmChatOptions, LlmMessage, LlmProvider, LlmToolCall } from '../llm.interface';
 
 export interface OpenAiCompatibleConfig {
   baseURL: string;
@@ -9,7 +9,7 @@ export interface OpenAiCompatibleConfig {
 interface ChatCompletionChunk {
   choices?: Array<{
     delta?: { content?: unknown };
-    message?: { content?: unknown };
+    message?: { content?: unknown; tool_calls?: unknown };
   }>;
 }
 
@@ -27,9 +27,12 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
     const response = await this.post(messages, options, false);
     const json = (await response.json()) as ChatCompletionChunk;
+    const message = json.choices?.[0]?.message;
+    const toolCalls = readToolCalls(message?.tool_calls);
     return {
       role: 'assistant',
-      content: readContent(json.choices?.[0]?.message?.content),
+      content: readContent(message?.content),
+      ...(toolCalls ? { tool_calls: toolCalls } : {}),
     };
   }
 
@@ -113,6 +116,55 @@ function fetchCause(error: unknown): string {
 
 function readContent(content: unknown): string {
   return typeof content === 'string' ? content : '';
+}
+
+function readToolCalls(value: unknown): LlmToolCall[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const calls: LlmToolCall[] = [];
+  for (const item of value) {
+    if (!isPlainObject(item) || !isPlainObject(item.function)) {
+      continue;
+    }
+    if (typeof item.id !== 'string' || item.id.length === 0) {
+      continue;
+    }
+    if (typeof item.function.name !== 'string' || item.function.name.length === 0) {
+      continue;
+    }
+    calls.push({
+      id: item.id,
+      type: 'function',
+      function: {
+        name: item.function.name,
+        arguments: readArguments(item.function.arguments),
+      },
+    });
+  }
+  return calls.length > 0 ? calls : undefined;
+}
+
+function readArguments(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value === undefined) {
+    return '';
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '';
+  }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 
 function parseSseLine(line: string): string | undefined {

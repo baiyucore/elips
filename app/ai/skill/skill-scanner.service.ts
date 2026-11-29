@@ -23,7 +23,7 @@ export class SkillScannerService implements OnModuleInit {
   onModuleInit(): void {
     this.load();
     console.log(`已注册 skill: ${JSON.stringify([...this.skills.keys()])}`);
-    console.log(`发给模型的 tools: ${JSON.stringify(this.toToolsPayload())}`);
+    // console.log(`发给模型的 tools: ${JSON.stringify(this.toToolsPayload())}`);
   }
 
   get(name: string): SkillDefinition | undefined {

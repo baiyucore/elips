@@ -1,11 +1,33 @@
 import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
-import { IsArray, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import path from 'path';
 import { BaseController } from '../common/base/base.controller';
+import { ConfigService } from '../config/config.service';
 import { AgentScannerService } from './agent/agent-scanner.service';
 import { LlmGateway } from './llm/llm.gateway';
 import { LlmMessage } from './llm/llm.interface';
+import { resolveRagFixturesPath } from './rag/internal/load-rag-config';
+import { RetrieverService } from './rag/retriever.service';
+import { AgentNotFoundError, OrchestratorService } from './runtime/orchestrator.service';
 import { SkillScannerService } from './skill/skill-scanner.service';
 import { ToolRegistryService } from './tool/tool-registry.service';
+import { TraceService } from './trace/trace.service';
+
+class RunAgentDto {
+  @IsString()
+  @IsNotEmpty()
+  agent: string;
+
+  @IsString()
+  @IsNotEmpty()
+  input: string;
+}
+
+class IngestRagDto {
+  @IsOptional()
+  @IsString()
+  path?: string;
+}
 
 class ChatDto {
   @IsOptional()
@@ -42,6 +64,10 @@ export class AiController extends BaseController {
     private readonly skillScanner: SkillScannerService,
     private readonly toolRegistry: ToolRegistryService,
     private readonly agentScanner: AgentScannerService,
+    private readonly orchestrator: OrchestratorService,
+    private readonly traceService: TraceService,
+    private readonly retriever: RetrieverService,
+    private readonly configService: ConfigService,
   ) {
     super();
   }
@@ -115,6 +141,79 @@ export class AiController extends BaseController {
     return this.success(this.agentScanner.list());
   }
 
+  @Post('agent/run')
+  async runAgent(@Body() body: RunAgentDto) {
+    try {
+      const result = await this.orchestrator.run(body.agent, body.input);
+      return this.success(result);
+    } catch (error) {
+      return this.fail(errorText(error), errorCode(error));
+    }
+  }
+
+  @Post('agent/run/stream')
+  async runAgentStream(@Body() body: RunAgentDto, @Res() res: SseResponse): Promise<void> {
+    let started = false;
+    const begin = (): void => {
+      if (started) {
+        return;
+      }
+      beginSse(res);
+      started = true;
+    };
+    try {
+      const result = await this.orchestrator.run(body.agent, body.input, {
+        onDelta: (content) => {
+          begin();
+          writeData(res, { content }, 'delta');
+        },
+        onStep: (step) => {
+          begin();
+          writeData(res, step, 'step');
+        },
+      });
+      begin();
+      writeData(res, this.success(result), 'done');
+      res.end();
+    } catch (error) {
+      const failure = this.fail(errorText(error), errorCode(error));
+      if (!res.headersSent) {
+        res.status(200).json(failure);
+        return;
+      }
+      writeData(res, failure, 'done');
+      res.end();
+    }
+  }
+
+  @Post('rag/ingest')
+  async ingest(@Body() body: IngestRagDto) {
+    const requested = typeof body?.path === 'string' ? body.path.trim() : '';
+    const dir = requested.length > 0
+      ? path.resolve(process.cwd(), requested)
+      : resolveRagFixturesPath(this.configService);
+    try {
+      const result = await this.retriever.ingestFromDirectory(dir);
+      return this.success(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '灌库失败';
+      return this.fail(message, 50000);
+    }
+  }
+
+  @Get('trace/:runId')
+  async trace(@Param('runId') runId: string) {
+    try {
+      const run = await this.traceService.load(runId);
+      if (!run) {
+        return this.fail('trace 不存在', 40401);
+      }
+      return this.success(run);
+    } catch (error) {
+      return this.fail(errorText(error), 50000);
+    }
+  }
+
   @Post('skill/:name/invoke')
   async invoke(@Param('name') name: string, @Body() body: unknown) {
     const skill = this.skillScanner.get(name);
@@ -177,4 +276,8 @@ function writeData(res: SseResponse, data: unknown, event?: string): void {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'LLM 请求失败';
+}
+
+function errorCode(error: unknown): number {
+  return error instanceof AgentNotFoundError ? 40401 : 50000;
 }

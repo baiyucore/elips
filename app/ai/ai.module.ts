@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AgentModule } from './agent/agent.module';
 import { AiController } from './ai.controller';
-import { EmbeddingGateway } from './embedding/embedding.gateway';
+import { EmbeddingModule } from './embedding/embedding.module';
 import { EvalRunnerService } from './eval/eval-runner.service';
 import { GuardrailService } from './guardrail/guardrail.service';
 import { LlmModule } from './llm/llm.module';
@@ -12,11 +12,11 @@ import { RuntimeModule } from './runtime/runtime.module';
 import { SkillModule } from './skill/skill.module';
 import { StoreModule } from './store/store.module';
 import { ToolModule } from './tool/tool.module';
-import { TraceService } from './trace/trace.service';
 
 @Module({
   imports: [
     LlmModule,
+    EmbeddingModule,
     StoreModule,
     SkillModule,
     ToolModule,
@@ -27,6 +27,6 @@ import { TraceService } from './trace/trace.service';
     MemoryModule,
   ],
   controllers: [AiController],
-  providers: [EmbeddingGateway, GuardrailService, TraceService, EvalRunnerService],
+  providers: [GuardrailService, EvalRunnerService],
 })
 export class AiModule {}
