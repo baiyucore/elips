@@ -3,7 +3,7 @@ import { AgentModule } from './agent/agent.module';
 import { AiController } from './ai.controller';
 import { EmbeddingModule } from './embedding/embedding.module';
 import { EvalRunnerService } from './eval/eval-runner.service';
-import { GuardrailService } from './guardrail/guardrail.service';
+import { GuardrailModule } from './guardrail/guardrail.module';
 import { LlmModule } from './llm/llm.module';
 import { McpModule } from './mcp/mcp.module';
 import { MemoryModule } from './memory/memory.module';
@@ -25,8 +25,9 @@ import { ToolModule } from './tool/tool.module';
     RuntimeModule,
     RagModule,
     MemoryModule,
+    GuardrailModule,
   ],
   controllers: [AiController],
-  providers: [GuardrailService, EvalRunnerService],
+  providers: [EvalRunnerService],
 })
 export class AiModule {}

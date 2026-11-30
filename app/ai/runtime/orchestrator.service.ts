@@ -2,8 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { AgentScannerService } from '../agent/agent-scanner.service';
 import { AgentDefinition } from '../agent/agent.interface';
+import { GuardrailService } from '../guardrail/guardrail.service';
 import { LlmMessage } from '../llm/llm.interface';
+import { CheckpointService } from '../memory/checkpoint.service';
+import { ThreadService } from '../memory/thread.service';
 import { SkillScannerService } from '../skill/skill-scanner.service';
+import { MemoryEntry } from '../store/store.interface';
 import { ToolRegistryService } from '../tool/tool-registry.service';
 import { TraceService } from '../trace/trace.service';
 import { ExecutorService } from './executor.service';
@@ -26,18 +30,36 @@ export class OrchestratorService {
     private readonly planner: PlannerService,
     private readonly executor: ExecutorService,
     private readonly trace: TraceService,
+    private readonly thread: ThreadService,
+    private readonly checkpoint: CheckpointService,
+    private readonly guardrail: GuardrailService,
   ) {}
 
-  async run(agentName: string, input: string, hooks?: RunHooks): Promise<RunResult> {
+  async run(agentName: string, input: string, threadId?: string, hooks?: RunHooks): Promise<RunResult> {
     const agent = this.agentScanner.get(agentName);
     if (!agent) {
       throw new AgentNotFoundError(agentName);
     }
 
+    const resolvedThreadId = this.thread.ensureThread(threadId);
+    const verdict = this.guardrail.check(input);
+    if (!verdict.safe) {
+      return this.refuse(agent.name, input, resolvedThreadId, verdict.reason, hooks);
+    }
+
+    const loaded = await this.checkpoint.load(resolvedThreadId);
+    const history = this.thread.truncate(loaded?.messages ?? []);
+    const context = this.thread.buildContextMessages({
+      threadId: resolvedThreadId,
+      messages: history,
+      updatedAt: loaded?.updatedAt ?? Date.now(),
+    });
+
     const messages: LlmMessage[] = [];
     if (typeof agent.prompt === 'string' && agent.prompt.length > 0) {
       messages.push({ role: 'system', content: agent.prompt });
     }
+    messages.push(...context);
     messages.push({ role: 'user', content: input });
 
     const runId = randomUUID();
@@ -56,7 +78,6 @@ export class OrchestratorService {
 
     const tools = toolsFor(agent, this.skillScanner, this.toolRegistry);
     for (let iteration = 1; iteration <= MAX_ITERATIONS; iteration += 1) {
-      this.guardrail(input);
       const plan = await this.planner.plan(messages, tools, agent.model);
       messages.push(plan.response);
 
@@ -70,7 +91,8 @@ export class OrchestratorService {
           iteration,
           content: output,
         }, hooks);
-        return { runId, output, steps };
+        await this.persistTurn(resolvedThreadId, history, input, output);
+        return { runId, output, steps, threadId: resolvedThreadId };
       }
 
       const toolCallId = plan.toolCallId ?? `call_${randomUUID()}`;
@@ -119,11 +141,52 @@ export class OrchestratorService {
       iteration: MAX_ITERATIONS,
       content: output,
     }, hooks);
-    return { runId, output, steps };
+    await this.persistTurn(resolvedThreadId, history, input, output);
+    return { runId, output, steps, threadId: resolvedThreadId };
   }
 
-  private guardrail(_input: string): void {
-    // 空钩子。拦截留到 Guardrail，不在这里做决策。
+  private async persistTurn(threadId: string, history: MemoryEntry[], user: string, assistant: string): Promise<void> {
+    const appended = this.thread.appendTurn(
+      { threadId, messages: history, updatedAt: Date.now() },
+      user,
+      assistant,
+    );
+    await this.checkpoint.save({
+      threadId: appended.threadId,
+      messages: this.thread.truncate(appended.messages),
+      updatedAt: appended.updatedAt,
+    });
+  }
+
+  private async refuse(
+    agentName: string,
+    input: string,
+    threadId: string,
+    reason: string | undefined,
+    hooks?: RunHooks,
+  ): Promise<RunResult> {
+    const runId = randomUUID();
+    const output = reason && reason.length > 0 ? reason : '请求已被拦截';
+    const steps: Step[] = [];
+    try {
+      await this.trace.createRun({
+        runId,
+        agent: agentName,
+        input,
+        output,
+        steps: [],
+      });
+    } catch (error) {
+      console.error('trace createRun failed', error);
+    }
+    await this.record(runId, steps, {
+      type: 'guardrail',
+      iteration: 0,
+      input,
+      output,
+      content: output,
+    }, hooks);
+    return { runId, output, steps, threadId };
   }
 
   private async record(runId: string, steps: Step[], step: Step, hooks?: RunHooks): Promise<void> {

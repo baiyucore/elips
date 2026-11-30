@@ -3,6 +3,13 @@ const { bootstrap } = require('./dist/main');
 // 引入 前端工程化构建方法
 const FEBuildDev = require('./app/vite/dev.js');
 const FEBuildProd = require('./app/vite/prod.js');
+const {
+	stepsContain,
+	outputNotEmpty,
+	guardrailBlocked,
+	outputContainsAny,
+	runAssertions,
+} = require('./dist/ai/eval/assertions');
 module.exports = {
 	/**
 	 * 编译构建前端工程
@@ -22,5 +29,11 @@ module.exports = {
 	 */
 	serverStart(options = {}) {
 		return bootstrap(options);
-	}
+	},
+
+	stepsContain,
+	outputNotEmpty,
+	guardrailBlocked,
+	outputContainsAny,
+	runAssertions,
 }

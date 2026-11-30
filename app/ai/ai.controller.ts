@@ -13,7 +13,7 @@ import { SkillScannerService } from './skill/skill-scanner.service';
 import { ToolRegistryService } from './tool/tool-registry.service';
 import { TraceService } from './trace/trace.service';
 
-class RunAgentDto {
+class AgentRunBody {
   @IsString()
   @IsNotEmpty()
   agent: string;
@@ -21,6 +21,10 @@ class RunAgentDto {
   @IsString()
   @IsNotEmpty()
   input: string;
+
+  @IsOptional()
+  @IsString()
+  threadId?: string;
 }
 
 class IngestRagDto {
@@ -142,9 +146,9 @@ export class AiController extends BaseController {
   }
 
   @Post('agent/run')
-  async runAgent(@Body() body: RunAgentDto) {
+  async runAgent(@Body() body: AgentRunBody) {
     try {
-      const result = await this.orchestrator.run(body.agent, body.input);
+      const result = await this.orchestrator.run(body.agent, body.input, body.threadId);
       return this.success(result);
     } catch (error) {
       return this.fail(errorText(error), errorCode(error));
@@ -152,7 +156,7 @@ export class AiController extends BaseController {
   }
 
   @Post('agent/run/stream')
-  async runAgentStream(@Body() body: RunAgentDto, @Res() res: SseResponse): Promise<void> {
+  async runAgentStream(@Body() body: AgentRunBody, @Res() res: SseResponse): Promise<void> {
     let started = false;
     const begin = (): void => {
       if (started) {
@@ -162,7 +166,7 @@ export class AiController extends BaseController {
       started = true;
     };
     try {
-      const result = await this.orchestrator.run(body.agent, body.input, {
+      const result = await this.orchestrator.run(body.agent, body.input, body.threadId, {
         onDelta: (content) => {
           begin();
           writeData(res, { content }, 'delta');

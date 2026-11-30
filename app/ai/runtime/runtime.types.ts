@@ -3,7 +3,7 @@ import { ToolSource } from '../tool/tool.interface';
 
 export const MAX_ITERATIONS = 5;
 
-export type StepType = 'plan' | 'skill' | 'tool' | 'observe' | 'final';
+export type StepType = 'plan' | 'skill' | 'tool' | 'observe' | 'final' | 'guardrail';
 
 export interface Step {
   type: StepType;
@@ -30,6 +30,7 @@ export interface RunResult {
   runId: string;
   output: string;
   steps: Step[];
+  threadId: string;
 }
 
 export interface RunHooks {
