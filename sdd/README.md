@@ -1,11 +1,12 @@
-# SDD · spec → plan → tasks → implement
+# SDD · spec → plan → tasks
 
-每个 Part 开头把三件套放进本目录。目录名叫 **sdd**，不要叫 specs：`spec.md` 只是三份里的需求分析。**写代码只发生在 implement。** 施工单开头钉三件套和当前任务，正文不另写一份规格。
+每个 Part 在 `sdd/` 下放三份文档。
 
-    spec   做成什么样 · 稳定面 / 禁止 / 验收
-    plan   准备怎么做 · 改哪 / 不改哪 / 对照
-    tasks  按什么顺序 · 一节课一条
-    implement  钉三件套 + 当前任务 · 施工单正文不改 · 才改代码
+    spec   最终目标 · 要明确的特殊稳定面 · 不动哪些地方
+    plan   从目标出发 · 分层、职责与层间关系
+    tasks  按分层拆任务 · 每条写最终产出与约束
+
+执行时直接在 Prompt 里引用三份文档和要做的任务，例如「参考 `sdd/part3-agent/` 下的 `spec.md`、`plan.md`、`tasks.md`，实现 T2」。详细实现和验收随任务展开。当前阶段需要补充必要信息时，先暂停等待回复。
 
 | Part | 目录 |
 |------|------|

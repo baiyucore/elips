@@ -3,6 +3,7 @@ export {
   Controller,
   Delete,
   Get,
+  Global,
   HttpCode,
   HttpException,
   Injectable,

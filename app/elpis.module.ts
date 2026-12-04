@@ -15,6 +15,7 @@ import { ExtendModule } from './extend/extend.module';
 import { FallbackModule } from './fallback/fallback.module';
 import { ProjectModule } from './modules/project/project.module';
 import { ViewModule } from './modules/view/view.module';
+import { AiModule } from './ai/ai.module';
 
 const runtimeRequire = createRequire(__filename);
 
@@ -50,6 +51,7 @@ function moduleImports(): Array<Type | DynamicModule> {
     ExtendModule,
     ProjectModule,
     ViewModule,
+    AiModule,
     ...loadBusinessModules(),
     FallbackModule,
   ];

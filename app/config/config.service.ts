@@ -7,6 +7,17 @@ const runtimeRequire = createRequire(__filename);
 
 type ConfigMap = Record<string, unknown>;
 
+function mergeAiConfig(base: unknown, overlay: unknown): unknown {
+  if (!base || typeof base !== 'object' || Array.isArray(base) ||
+      !overlay || typeof overlay !== 'object' || Array.isArray(overlay)) return overlay;
+  const merged: ConfigMap = { ...base as ConfigMap };
+  for (const [key, value] of Object.entries(overlay as ConfigMap)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    merged[key] = key in merged ? mergeAiConfig(merged[key], value) : value;
+  }
+  return merged;
+}
+
 function loadOptional(filePath: string, label: string): ConfigMap {
   try {
     return runtimeRequire(filePath);
@@ -47,6 +58,12 @@ function mergeConfig(options: BootstrapOptions): ConfigMap {
     ...businessDefault,
     ...envOverlay,
   };
+  if (frameworkDefault.ai !== undefined || businessDefault.ai !== undefined || envOverlay.ai !== undefined) {
+    let ai = frameworkDefault.ai;
+    if (businessDefault.ai !== undefined) ai = mergeAiConfig(ai, businessDefault.ai);
+    if (envOverlay.ai !== undefined) ai = mergeAiConfig(ai, envOverlay.ai);
+    merged.ai = ai;
+  }
   if (options.name !== undefined) {
     merged.name = options.name;
   }
