@@ -1,4 +1,12 @@
-import type { AiContext } from '../runtime/runtime.interface';
-export interface ToolProvider { name: string; description: string; inputSchema: InputSchema; execute(input: unknown, context: AiContext): Promise<unknown> }
+import type { ModuleRef } from "@nestjs/core";
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: InputSchema;
+  execute(input: unknown ): Promise<unknown>;
+}
 
-export interface InputSchema { [key: string]: unknown }
+export type BuiltinToolFactory = (deps: { moduleRef: ModuleRef }) => ToolDefinition;
+
+export type InputSchema = Record<string, unknown>;
+export type ToolProvider = ToolDefinition;

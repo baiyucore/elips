@@ -1,1 +1,1 @@
-export interface AgentDefinition { name: string; model?: string; instructions?: string; prompt?: string; skills?: string[]; tools?: string[]; maxRounds?: number; delegates?: string[] }
+export interface AgentDefinition { name: string; skills: string[]; tools: string[]; prompt?: string; promptFile?: string; model?: string }

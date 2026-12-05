@@ -17,7 +17,9 @@ export class AiAuthGuard implements CanActivate {
         md5(`klx05hb3n1c9ujp8uhxbs2ikkiowp212_${timestamp}`).toLowerCase() !== signature.toLowerCase()) {
       throw new UnauthorizedException('Invalid request signature');
     }
-    if (!this.verifier || !await this.verifier.verify(request)) throw new UnauthorizedException('AI authentication required');
+    const identity = await this.verifier?.verify(request);
+    if (!identity) throw new UnauthorizedException('AI authentication required');
+    request.aiIdentity = identity;
     return true;
   }
 }

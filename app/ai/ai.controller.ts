@@ -2,6 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
+  NotFoundException,
+  Param,
   Post,
   Req,
   Res,
@@ -10,7 +13,11 @@ import {
 import type { Request, Response } from "express";
 import { AiAuthGuard } from "./auth/ai-auth.guard";
 import { LlmGateway } from "./llm/llm.gateway";
+import { SkillScannerService } from "./skill/skill-scanner.service";
+import type { AiAuthRequest } from "./auth/auth.interface";
 import type { LlmMessage } from "./llm/llm.interface";
+import { ToolRegistryService } from "./tool/tool-registry.service";
+import { AgentScannerService } from "./agent/agent-scanner.service";
 
 interface ChatBody {
   message?: string;
@@ -22,7 +29,30 @@ interface ChatBody {
 @Controller("api/ai")
 @UseGuards(AiAuthGuard)
 export class AiController {
-  constructor(private readonly gateway: LlmGateway) {}
+  constructor(
+    private readonly gateway: LlmGateway,
+    private readonly skills: SkillScannerService,
+    private readonly tools: ToolRegistryService,
+    private readonly agents: AgentScannerService,
+  ) {}
+
+  @Get("tool/list")
+  listTools() {
+    return this.tools.list().map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  }
+
+  @Get("agent/list")
+  listAgents() { return this.agents.list(); }
+
+  @Post("skill/:name/invoke")
+  async invoke(@Param("name") name: string, @Body() body: { input?: unknown }, @Req() request: AiAuthRequest): Promise<unknown> {
+    if (!name.trim()) {
+      throw new BadRequestException("A skill name is required");
+    }
+    const skill = this.skills.get(name);
+    if (!skill) throw new NotFoundException("Skill not found");
+    return skill.execute(body?.input, { identity: request.aiIdentity! });
+  }
 
   private normalizeMessages(body: ChatBody): LlmMessage[] {
     if (!body || (body.message !== undefined && body.messages !== undefined)) {
