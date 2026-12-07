@@ -51,8 +51,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       throw new Error("Invalid model response");
     return {
       role: message.role,
-      content: message.content,
-      
+      content: message.content ?? '',
+      ...(message.tool_calls ? { tool_calls: message.tool_calls } : {}),
     };
   }
 

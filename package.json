@@ -6,10 +6,6 @@
   "exports": {
     ".": "./index.js",
     "./types/express": "./app/types/express.d.ts",
-    "./ai": {
-      "types": "./dist/ai/index.d.ts",
-      "default": "./dist/ai/index.js"
-    },
     "./dist/*": {
       "types": "./dist/*.d.ts",
       "default": "./dist/*.js"
@@ -100,13 +96,6 @@
     "ghooks": {
       "commit-msg": "validate-commit-msg",
       "pre-commit": "npm run lint"
-    }
-  },
-  "typesVersions": {
-    "*": {
-      "ai": [
-        "dist/ai/index.d.ts"
-      ]
     }
   }
 }

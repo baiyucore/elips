@@ -17,6 +17,7 @@ import { SkillScannerService } from "./skill/skill-scanner.service";
 import type { AiAuthRequest } from "./auth/auth.interface";
 import type { LlmMessage } from "./llm/llm.interface";
 import { ToolRegistryService } from "./tool/tool-registry.service";
+import { OrchestratorService } from "./runtime/orchestrator.service";
 import { AgentScannerService } from "./agent/agent-scanner.service";
 
 interface ChatBody {
@@ -34,6 +35,7 @@ export class AiController {
     private readonly skills: SkillScannerService,
     private readonly tools: ToolRegistryService,
     private readonly agents: AgentScannerService,
+    private readonly orchestrator: OrchestratorService,
   ) {}
 
   @Get("tool/list")
@@ -43,6 +45,26 @@ export class AiController {
 
   @Get("agent/list")
   listAgents() { return this.agents.list(); }
+
+  private validateRun(body: { agent?: unknown; input?: unknown }): asserts body is { agent: string; input: unknown } {
+    if (!body || typeof body.agent !== "string" || !body.agent.trim() || body.input === undefined) {
+      throw new BadRequestException("An agent and input are required");
+    }
+  }
+
+  @Post("agent/run")
+  async runAgent(@Body() body: { agent?: unknown; input?: unknown }, @Req() request: AiAuthRequest) {
+    this.validateRun(body);
+    return this.orchestrator.run(body.agent, body.input, { identity: request.aiIdentity! });
+  }
+
+  @Post("agent/run/stream")
+  async streamAgent(@Body() body: { agent?: unknown; input?: unknown }, @Req() request: AiAuthRequest, @Res() response: Response): Promise<void> {
+    this.validateRun(body);
+    const result = await this.orchestrator.run(body.agent, body.input, { identity: request.aiIdentity! });
+    response.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+    response.end(`event: done\ndata: ${JSON.stringify(result)}\n\n`);
+  }
 
   @Post("skill/:name/invoke")
   async invoke(@Param("name") name: string, @Body() body: { input?: unknown }, @Req() request: AiAuthRequest): Promise<unknown> {

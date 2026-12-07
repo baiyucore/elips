@@ -1,6 +1,6 @@
-import type { AiContext, RunResult } from '../runtime/runtime.interface';
+import type { RunResult } from '../runtime/runtime.types';
 export interface EvalCase { id: string; input: unknown; expected?: unknown }
 export interface EvalCaseResult { caseId: string; passed: boolean; runId?: string; reason?: string }
 export interface EvalReport { id: string; results: EvalCaseResult[] }
-export interface EvalProvider { evaluate(item: EvalCase, result: RunResult, context: AiContext): Promise<EvalCaseResult> }
-export interface EvalRunner { run(cases: EvalCase[], context: AiContext): Promise<EvalReport> }
+export interface EvalProvider { evaluate(item: EvalCase, result: RunResult, context: unknown): Promise<EvalCaseResult> }
+export interface EvalRunner { run(cases: EvalCase[], context: unknown): Promise<EvalReport> }

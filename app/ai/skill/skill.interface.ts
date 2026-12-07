@@ -5,4 +5,4 @@ export interface SkillDefinition {
   instructions?: string;
   execute(input: unknown, context: SkillContext): Promise<unknown>;
 }
-export interface SkillContext {}
+export interface SkillContext { identity?: import('../auth/auth.interface').AiIdentity }
