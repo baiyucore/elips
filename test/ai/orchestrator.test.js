@@ -18,7 +18,7 @@ describe('agent orchestration', function () {
     const seen = [];
     const gateway = { chat: async (messages, options) => { seen.push({ messages: JSON.parse(JSON.stringify(messages)), options }); return replies.shift(); } };
     const skill = { name: 'lookup', description: 'lookup', inputSchema: { type: 'object' }, execute: async (input, context) => ({ input, identity: context.identity }) };
-    const tool = { name: 'other', description: 'other', inputSchema: { type: 'object' }, execute: async () => 'ok' };
+    const tool = { name: 'other', description: 'other', inputSchema: { type: 'object' }, source: 'mcp', execute: async () => 'ok' };
     const skills = { get: name => name === skill.name ? skill : undefined };
     const tools = { get: name => name === tool.name ? tool : undefined };
     const agents = { get: name => name === 'agent' ? { name, skills: ['lookup'], tools: ['other'], prompt: 'hello', model: 'model' } : undefined };
@@ -31,9 +31,12 @@ describe('agent orchestration', function () {
   it('executes native calls and persists the completed result', async function () {
     const calls = [{ id: 'c1', type: 'function', function: { name: 'lookup', arguments: '{"id":1}' } }, { id: 'c2', type: 'function', function: { name: 'other', arguments: '{}' } }];
     const { run, seen } = setup([{ role: 'assistant', content: '', tool_calls: calls }, { role: 'assistant', content: 'finished' }]);
-    const result = await run.run('agent', 'question', { identity: { id: 'u' } });
+    const streamed = [];
+    const result = await run.run('agent', 'question', { identity: { id: 'u' } }, step => streamed.push(step));
     assert.strictEqual(result.output, 'finished');
     assert.deepStrictEqual(result.steps.map(x => [x.round, x.type, x.name]), [[1, 'skill', 'lookup'], [1, 'tool', 'other'], [2, 'final', undefined]]);
+    assert.strictEqual(result.steps[1].source, 'mcp');
+    assert.deepStrictEqual(streamed, result.steps);
     assert.deepStrictEqual(seen[1].messages.slice(-3).map(x => x.role), ['assistant', 'tool', 'tool']);
     assert.deepStrictEqual(seen[0].options.tools.map(x => x.function.name), ['lookup', 'other']);
     const saved = await store.load(result.runId);

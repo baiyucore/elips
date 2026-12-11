@@ -2,6 +2,7 @@ import type { BuiltinToolFactory } from '../tool.interface';
 
 export const ServiceInvokeToolFactory: BuiltinToolFactory = ({ moduleRef }) => ({
   name: 'service-invoke',
+  source: 'builtin',
   description: 'Invoke a method on a Nest service registered with a string token',
   inputSchema: {
     type: 'object',

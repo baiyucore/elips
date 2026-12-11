@@ -20,6 +20,10 @@ import { ToolRegistryService } from "./tool/tool-registry.service";
 import { OrchestratorService } from "./runtime/orchestrator.service";
 import { AgentScannerService } from "./agent/agent-scanner.service";
 
+import { RetrieverService } from "./rag/retriever.service";
+import { ConfigService } from "../config/config.service";
+import { resolveRagFixturesPath } from "./store/internal/load-store-config";
+
 interface ChatBody {
   message?: string;
   messages?: LlmMessage[];
@@ -32,42 +36,110 @@ interface ChatBody {
 export class AiController {
   constructor(
     private readonly gateway: LlmGateway,
+    private readonly retriever: RetrieverService,
+    private readonly config: ConfigService,
     private readonly skills: SkillScannerService,
     private readonly tools: ToolRegistryService,
     private readonly agents: AgentScannerService,
     private readonly orchestrator: OrchestratorService,
   ) {}
 
+  @Post("rag/ingest")
+  async ingest(@Body() body?: { path?: unknown }) {
+    if (
+      body?.path !== undefined &&
+      (typeof body.path !== "string" || !body.path.trim())
+    )
+      throw new BadRequestException("path must be a non-empty string");
+    return this.retriever.ingestFromDirectory(
+      (body?.path as string | undefined) ?? resolveRagFixturesPath(this.config),
+    );
+  }
+
   @Get("tool/list")
   listTools() {
-    return this.tools.list().map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+    return this.tools
+      .list()
+      .map(({ name, description, inputSchema }) => ({
+        name,
+        description,
+        inputSchema,
+      }));
   }
 
   @Get("agent/list")
-  listAgents() { return this.agents.list(); }
+  listAgents() {
+    return this.agents.list();
+  }
 
-  private validateRun(body: { agent?: unknown; input?: unknown }): asserts body is { agent: string; input: unknown } {
-    if (!body || typeof body.agent !== "string" || !body.agent.trim() || body.input === undefined) {
+  private validateRun(body: {
+    agent?: unknown;
+    input?: unknown;
+  }): asserts body is { agent: string; input: unknown } {
+    if (
+      !body ||
+      typeof body.agent !== "string" ||
+      !body.agent.trim() ||
+      body.input === undefined
+    ) {
       throw new BadRequestException("An agent and input are required");
     }
   }
 
   @Post("agent/run")
-  async runAgent(@Body() body: { agent?: unknown; input?: unknown }, @Req() request: AiAuthRequest) {
+  async runAgent(
+    @Body() body: { agent?: unknown; input?: unknown },
+    @Req() request: AiAuthRequest,
+  ) {
     this.validateRun(body);
-    return this.orchestrator.run(body.agent, body.input, { identity: request.aiIdentity! });
+    return this.orchestrator.run(body.agent, body.input, {
+      identity: request.aiIdentity!,
+    });
   }
 
   @Post("agent/run/stream")
-  async streamAgent(@Body() body: { agent?: unknown; input?: unknown }, @Req() request: AiAuthRequest, @Res() response: Response): Promise<void> {
+  async streamAgent(
+    @Body() body: { agent?: unknown; input?: unknown },
+    @Req() request: AiAuthRequest,
+    @Res() response: Response,
+  ): Promise<void> {
     this.validateRun(body);
-    const result = await this.orchestrator.run(body.agent, body.input, { identity: request.aiIdentity! });
-    response.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
-    response.end(`event: done\ndata: ${JSON.stringify(result)}\n\n`);
+    try {
+      const result = await this.orchestrator.run(
+        body.agent,
+        body.input,
+        { identity: request.aiIdentity! },
+        (step) => {
+          if (!response.headersSent)
+            response.set({
+              "Content-Type": "text/event-stream",
+              "Cache-Control": "no-cache",
+              Connection: "keep-alive",
+            });
+          response.write(`event: step\ndata: ${JSON.stringify(step)}\n\n`);
+        },
+      );
+      if (!response.headersSent)
+        response.set({
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+        });
+      response.end(`event: done\ndata: ${JSON.stringify(result)}\n\n`);
+    } catch (error) {
+      if (!response.headersSent) throw error;
+      response.end(
+        `event: error\ndata: ${JSON.stringify({ message: error instanceof Error ? error.message : String(error) })}\n\n`,
+      );
+    }
   }
 
   @Post("skill/:name/invoke")
-  async invoke(@Param("name") name: string, @Body() body: { input?: unknown }, @Req() request: AiAuthRequest): Promise<unknown> {
+  async invoke(
+    @Param("name") name: string,
+    @Body() body: { input?: unknown },
+    @Req() request: AiAuthRequest,
+  ): Promise<unknown> {
     if (!name.trim()) {
       throw new BadRequestException("A skill name is required");
     }

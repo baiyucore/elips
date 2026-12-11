@@ -3,6 +3,7 @@ export interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: InputSchema;
+  source?: 'builtin' | 'mcp';
   execute(input: unknown ): Promise<unknown>;
 }
 

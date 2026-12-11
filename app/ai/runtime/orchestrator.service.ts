@@ -28,6 +28,7 @@ export class OrchestratorService {
     agentName: string,
     input: unknown,
     context: SkillContext = {},
+    onStep?: (step: RunStep) => void,
   ): Promise<RunResult> {
     const agent = this.agents.get(agentName);
     if (!agent) throw new NotFoundException(`Agent not found: ${agentName}`);
@@ -75,6 +76,7 @@ export class OrchestratorService {
           const step: RunStep = { type: "final", round, output: plan.action.output };
           steps.push(step);
           await this.trace.addStep(runId, step);
+          onStep?.(step);
           const result = { runId, output: plan.action.output, steps };
           await this.trace.complete(result);
           return result;
@@ -127,11 +129,15 @@ export class OrchestratorService {
             type,
             round,
             name: action.name,
+            ...(type === "tool" && this.tools.get(action.name)?.source
+              ? { source: this.tools.get(action.name)!.source }
+              : {}),
             input: action.input,
             output,
           };
           steps.push(step);
           await this.trace.addStep(runId, step);
+          onStep?.(step);
         }
       }
       throw new Error(`Agent exceeded the maximum of ${MAX_ITERATIONS} rounds`);

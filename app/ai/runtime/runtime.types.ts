@@ -4,6 +4,7 @@ export interface RunStep {
   type: "plan" | "skill" | "tool" | "observe" | "final" | "guardrail";
   round: number;
   name?: string;
+  source?: 'builtin' | 'mcp';
   input?: unknown;
   output?: unknown;
 }
