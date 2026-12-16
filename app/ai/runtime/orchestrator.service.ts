@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, NotFoundException, Optional } from "@nestjs/common";
+import { GuardrailService } from "../guardrail/guardrail.service";
+import { ThreadService } from "../memory/thread.service";
 import { randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
@@ -22,6 +24,8 @@ export class OrchestratorService {
     private readonly planner: PlannerService,
     private readonly executor: ExecutorService,
     private readonly trace: TraceService,
+    @Optional() private readonly threads?: ThreadService,
+    @Optional() private readonly guardrail?: GuardrailService,
   ) {}
 
   async run(
@@ -29,6 +33,7 @@ export class OrchestratorService {
     input: unknown,
     context: SkillContext = {},
     onStep?: (step: RunStep) => void,
+    threadId?: string,
   ): Promise<RunResult> {
     const agent = this.agents.get(agentName);
     if (!agent) throw new NotFoundException(`Agent not found: ${agentName}`);
@@ -54,23 +59,35 @@ export class OrchestratorService {
             "utf8",
           )
         : "");
+    const resolvedThreadId = this.threads?.ensureThread(threadId);
+    const userMessage = typeof input === "string" ? input : (JSON.stringify(input) ?? "");
+    const history = resolvedThreadId ? await this.threads!.buildContextMessages(resolvedThreadId) : [];
     const messages: LlmMessage[] = [
       {
         role: "system",
         content: `${prompt}\nIf native tool calls are unavailable, respond with JSON {"action":"call","name":"...","input":{}} to call a tool, or {"action":"final","output":"..."} to finish.`,
       },
+      ...history,
       {
         role: "user",
-        content:
-          typeof input === "string" ? input : (JSON.stringify(input) ?? ""),
+        content: userMessage,
       },
     ];
     const runId = randomUUID();
     const steps: RunStep[] = [];
     await this.trace.createRun(runId, agent.name);
     try {
+      const check = this.guardrail?.check(input);
+      if (check && !check.safe) {
+        const step: RunStep = { type: "guardrail", round: 0, output: { blocked: true, reason: check.reason } };
+        steps.push(step);
+        await this.trace.addStep(runId, step);
+        onStep?.(step);
+        const result = { runId, output: "抱歉，无法处理该请求。", steps };
+        await this.trace.complete(result);
+        return result;
+      }
       for (let round = 1; round <= MAX_ITERATIONS; round++) {
-        // Guardrail hook: intentionally empty until the guardrail task.
         const plan = await this.planner.plan(messages, tools, agent.model);
         if (plan.action.type === "final") {
           const step: RunStep = { type: "final", round, output: plan.action.output };
@@ -78,6 +95,7 @@ export class OrchestratorService {
           await this.trace.addStep(runId, step);
           onStep?.(step);
           const result = { runId, output: plan.action.output, steps };
+          if (resolvedThreadId) await this.threads!.appendTurn(resolvedThreadId, userMessage, result.output);
           await this.trace.complete(result);
           return result;
         }

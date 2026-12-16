@@ -19,6 +19,7 @@ import type { LlmMessage } from "./llm/llm.interface";
 import { ToolRegistryService } from "./tool/tool-registry.service";
 import { OrchestratorService } from "./runtime/orchestrator.service";
 import { AgentScannerService } from "./agent/agent-scanner.service";
+import { ThreadService } from "./memory/thread.service";
 
 import { RetrieverService } from "./rag/retriever.service";
 import { ConfigService } from "../config/config.service";
@@ -42,6 +43,7 @@ export class AiController {
     private readonly tools: ToolRegistryService,
     private readonly agents: AgentScannerService,
     private readonly orchestrator: OrchestratorService,
+    private readonly threads: ThreadService,
   ) {}
 
   @Post("rag/ingest")
@@ -75,7 +77,8 @@ export class AiController {
   private validateRun(body: {
     agent?: unknown;
     input?: unknown;
-  }): asserts body is { agent: string; input: unknown } {
+    threadId?: unknown;
+  }): asserts body is { agent: string; input: unknown; threadId?: string } {
     if (
       !body ||
       typeof body.agent !== "string" ||
@@ -84,26 +87,32 @@ export class AiController {
     ) {
       throw new BadRequestException("An agent and input are required");
     }
+    if (body.threadId !== undefined && (typeof body.threadId !== "string" || !/^[a-zA-Z0-9_-]+$/.test(body.threadId))) throw new BadRequestException("Invalid threadId");
   }
 
   @Post("agent/run")
   async runAgent(
-    @Body() body: { agent?: unknown; input?: unknown },
+    @Body() body: { agent?: unknown; input?: unknown; threadId?: unknown },
     @Req() request: AiAuthRequest,
+    @Res({ passthrough: true }) response: Response,
   ) {
     this.validateRun(body);
+    const threadId = this.threads.ensureThread(body.threadId);
+    response.setHeader("X-Thread-Id", threadId);
     return this.orchestrator.run(body.agent, body.input, {
       identity: request.aiIdentity!,
-    });
+    }, undefined, threadId);
   }
 
   @Post("agent/run/stream")
   async streamAgent(
-    @Body() body: { agent?: unknown; input?: unknown },
+    @Body() body: { agent?: unknown; input?: unknown; threadId?: unknown },
     @Req() request: AiAuthRequest,
     @Res() response: Response,
   ): Promise<void> {
     this.validateRun(body);
+    const threadId = this.threads.ensureThread(body.threadId);
+    response.setHeader("X-Thread-Id", threadId);
     try {
       const result = await this.orchestrator.run(
         body.agent,
@@ -118,6 +127,7 @@ export class AiController {
             });
           response.write(`event: step\ndata: ${JSON.stringify(step)}\n\n`);
         },
+        threadId,
       );
       if (!response.headersSent)
         response.set({

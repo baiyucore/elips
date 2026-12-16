@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GuardrailService } from './guardrail/guardrail.service';
 import { RagModule } from './rag/rag.module';
 import { EmbeddingModule } from './embedding/embedding.module';
 import { McpModule } from './mcp/mcp.module';
@@ -14,6 +15,8 @@ import { StoreModule } from './store/store.module';
 import { PlannerService } from './runtime/planner.service';
 import { ExecutorService } from './runtime/executor.service';
 import { OrchestratorService } from './runtime/orchestrator.service';
+import { ThreadService } from './memory/thread.service';
+import { CheckpointService } from './memory/checkpoint.service';
 
 @Module({
   imports: [RagModule, EmbeddingModule, LlmModule, SkillModule, AgentModule, StoreModule, ToolModule, McpModule],
@@ -23,7 +26,10 @@ import { OrchestratorService } from './runtime/orchestrator.service';
     TraceService,
     PlannerService,
     ExecutorService,
+    GuardrailService,
     OrchestratorService,
+    ThreadService,
+    CheckpointService,
   ],
   exports: [
     RagModule,
@@ -36,6 +42,10 @@ import { OrchestratorService } from './runtime/orchestrator.service';
     PlannerService,
     ExecutorService,
     OrchestratorService,
+    GuardrailService,
+    ThreadService,
+    CheckpointService,
+    StoreModule,
   ],
 })
 export class AiModule {}
